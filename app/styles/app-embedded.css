@@ -1,0 +1,8 @@
+/**
+ * Embedded app shell — subtle defaults on top of Polaris.
+ * Linked from app/routes/app.tsx
+ */
+body {
+  -webkit-font-smoothing: antialiased;
+  text-rendering: optimizeLegibility;
+}

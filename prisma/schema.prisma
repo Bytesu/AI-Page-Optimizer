@@ -1,0 +1,127 @@
+// This is your Prisma schema file,
+// learn more about it in the docs: https://pris.ly/d/prisma-schema
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+// Note that some adapters may set a maximum length for the String type by default, please ensure your strings are long
+// enough when changing adapters.
+// See https://www.prisma.io/docs/orm/reference/prisma-schema-reference#string for more information
+datasource db {
+  provider = "sqlite"
+  url      = "file:dev.sqlite"
+}
+
+model Session {
+  id                  String    @id
+  shop                String
+  state               String
+  isOnline            Boolean   @default(false)
+  scope               String?
+  expires             DateTime?
+  accessToken         String
+  userId              BigInt?
+  firstName           String?
+  lastName            String?
+  email               String?
+  accountOwner        Boolean   @default(false)
+  locale              String?
+  collaborator        Boolean?  @default(false)
+  emailVerified       Boolean?  @default(false)
+  refreshToken        String?
+  refreshTokenExpires DateTime?
+}
+
+/// One bulk AI optimization run (merchant UI or cron). Used for in-app notifications.
+model BulkOptimizationJob {
+  id              String    @id @default(cuid())
+  shop            String
+  createdAt       DateTime  @default(now())
+  completedAt     DateTime?
+  status          String
+  triggeredBy     String
+  productsTarget  Int       @default(0)
+  productsOk      Int       @default(0)
+  productsFailed  Int       @default(0)
+  message         String?
+  /// JSON array: { productId, title, ok, error? }[]
+  detailsJson     String?
+}
+
+/// In-app events (AI generation, saves, bulk). Not storefront clicks — see dashboard copy.
+model AppAnalyticsEvent {
+  id         String   @id @default(cuid())
+  shop       String
+  productGid String?
+  kind       String
+  language   String?
+  detail     String?
+  createdAt  DateTime @default(now())
+
+  @@index([shop, createdAt])
+  @@index([shop, productGid])
+  @@index([shop, productGid, createdAt])
+  @@index([shop, kind, createdAt])
+  @@index([shop, language, createdAt])
+}
+
+/// Last-known AI activity per product × output language (structured + SEO timestamps).
+model ProductContentLocaleState {
+  id                    String    @id @default(cuid())
+  shop                  String
+  productGid            String
+  outputLanguage        String
+  structuredGeneratedAt DateTime?
+  structuredSavedAt     DateTime?
+  seoGeneratedAt        DateTime?
+  seoSavedAt            DateTime?
+  updatedAt             DateTime  @updatedAt
+
+  @@unique([shop, productGid, outputLanguage])
+  @@index([shop, productGid])
+}
+
+/// Stripe subscription snapshot per shop (updated via webhooks + billing page sync).
+model ShopBilling {
+  shop                 String    @id
+  stripeCustomerId     String?
+  stripeSubscriptionId String?   @unique
+  /// free | pro | advanced — effective entitlements when status is active or trialing
+  tier                 String    @default("free")
+  /// Stripe subscription status, or none
+  status               String    @default("none")
+  currentPeriodEnd     DateTime?
+  updatedAt            DateTime  @updatedAt
+}
+
+/// Outbound URLs for Zapier / Make (Catch Hook) and other automation tools.
+model ShopIntegrationWebhook {
+  id                       String   @id @default(cuid())
+  shop                     String
+  label                    String   @default("Zapier")
+  /// HTTPS webhook URL (Zapier Catch Hook, Make custom webhook, etc.)
+  url                      String
+  /// Optional shared secret — HMAC-SHA256 of raw JSON body sent as X-AI-Page-Optimizer-Signature: v1=<hex>
+  secret                   String?
+  enabled                  Boolean  @default(true)
+  notifyContentGenerated   Boolean  @default(true)
+  notifyContentUpdated     Boolean  @default(true)
+  createdAt                DateTime @default(now())
+  updatedAt                DateTime @updatedAt
+
+  @@index([shop])
+}
+
+/// Beta / MVP feedback from embedded app (Phase 11). Review via Prisma Studio or DB export.
+model MerchantFeedback {
+  id           String   @id @default(cuid())
+  shop         String
+  /// general | ai_quality | bugs | billing | feature_request
+  category     String
+  message      String
+  contactEmail String?
+  createdAt    DateTime @default(now())
+
+  @@index([shop, createdAt])
+}
