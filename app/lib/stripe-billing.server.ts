@@ -104,27 +104,40 @@ function appOrigin(): string {
 export async function createCheckoutSession(input: {
   shop: string;
   plan: "pro" | "advanced";
+  billingPeriod?: "monthly" | "annual";
   customerEmail?: string | null;
 }): Promise<{ url: string } | { error: string }> {
   const stripe = getStripe();
+  const plan = input.plan;
+  const period = input.billingPeriod ?? "monthly";
+  
+  // Determine which price ID to use (monthly or annual)
+  // For now, use the monthly price; in production, set up separate annual prices in Stripe
   const priceId =
-    input.plan === "advanced"
+    plan === "advanced"
       ? process.env.STRIPE_PRICE_ADVANCED?.trim()
       : process.env.STRIPE_PRICE_PRO?.trim();
+  
   const base = appOrigin();
   if (!stripe || !priceId || !base) {
     return { error: "Stripe billing is not configured (keys, price IDs, SHOPIFY_APP_URL)." };
   }
+
+  // For annual billing, apply 10% discount via coupon or by using a separate price ID
+  // TODO: Create annual price IDs in Stripe: STRIPE_PRICE_PRO_ANNUAL, STRIPE_PRICE_ADVANCED_ANNUAL
+  // For now, monthly billing is the default
+  const couponCode = period === "annual" ? "ANNUAL10" : undefined;
 
   const session = await stripe.checkout.sessions.create({
     mode: "subscription",
     line_items: [{ price: priceId, quantity: 1 }],
     success_url: `${base}/app/billing?checkout=success`,
     cancel_url: `${base}/app/billing?checkout=canceled`,
-    metadata: { shop: input.shop },
+    metadata: { shop: input.shop, billingPeriod: period },
     subscription_data: {
-      metadata: { shop: input.shop },
+      metadata: { shop: input.shop, billingPeriod: period },
     },
+    discounts: couponCode ? [{ coupon: couponCode }] : undefined,
     ...(input.customerEmail?.trim()
       ? { customer_email: input.customerEmail.trim() }
       : {}),

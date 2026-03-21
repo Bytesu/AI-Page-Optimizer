@@ -133,19 +133,28 @@ export async function handleGeneratorAction(
         });
       }
 
-      const { variations } = await generateStructuredVariationSet({
+      const { variations, feedbackOptimized } = await generateStructuredVariationSet({
         productTitle,
         productDescription,
         keywords,
         outputLanguage,
         openAiContext: { rateLimitKey: shop, shop },
+        // Fetch historical feedback for this product to guide recommendations
+        historicalFeedback: await prisma.variationFeedback.findMany({
+          where: {
+            shop,
+            outputLanguage,
+          },
+          orderBy: { createdAt: "desc" },
+          take: 100, // Analyze last 100 feedback entries
+        }),
       });
       logAnalyticsEvent({
         shop,
         kind: ANALYTICS_KIND.STRUCTURED_GENERATE_OK,
         productGid: ctxGid,
         language: outputLanguage,
-        detail: `variations=${variations.length}`,
+        detail: `variations=${variations.length}${feedbackOptimized ? "_feedback_optimized" : ""}`,
       });
       dispatchIntegrationWebhooks(shop, "content.generated", {
         channel: "structured",
@@ -359,7 +368,7 @@ export async function handleGeneratorAction(
           rating: undefined, // Will be collected later via feedback mechanism
           savedAt: new Date(),
         },
-      }).catch((err) => {
+      }).catch((err: unknown) => {
         console.error(
           `Failed to record VariationFeedback for ${shop}/${analyzed.productId}:`,
           err,

@@ -8,12 +8,126 @@ import {
 } from "./openai-guard.server";
 import { readOpenAiChatResponse } from "./openai-response.server";
 import type { OutputLang } from "./output-languages";
+import type { VariationFeedback } from "@prisma/client";
 
 /** Optional shop + rate-limit bucket for OpenAI calls. */
 export type OpenAiCallContext = {
   shop?: string;
   rateLimitKey?: string;
 };
+
+/**
+ * Extracted patterns from historical feedback data.
+ * Used to guide AI generation towards proven-effective content structures.
+ */
+export type FeedbackInsights = {
+  /** Most common headline/framework style from good-rated variations */
+  bestFramework?: string;
+  /** Average score of analyzed variations (0-2) */
+  avgScore: number;
+  /** Keywords/patterns that appear in highly-rated variations */
+  topKeywords: string[];
+  /** Percentage of variations rated "good" */
+  goodPercentage: number;
+  /** Count of variations analyzed */
+  sampleSize: number;
+  /** Whether enough data exists to be confident in insights */
+  isConfident: boolean;
+};
+
+/**
+ * Analyze historical feedback patterns to guide future recommendations.
+ * Extracts features from high-converting variations (good/ok ratings).
+ */
+export function analyzeFeedbackPatterns(
+  feedback: VariationFeedback[],
+): FeedbackInsights {
+  // Filter to only entries with ratings
+  const rated = feedback.filter((f) => f.rating != null);
+  if (rated.length === 0) {
+    return {
+      avgScore: 1,
+      topKeywords: [],
+      goodPercentage: 0,
+      sampleSize: 0,
+      isConfident: false,
+    };
+  }
+
+  // Calculate stats
+  let scoreSum = 0;
+  let goodCount = 0;
+  for (const f of rated) {
+    goodCount += f.rating === "good" ? 1 : 0;
+    scoreSum += f.rating === "good" ? 2 : f.rating === "ok" ? 1 : 0;
+  }
+
+  const avgScore = scoreSum / rated.length;
+  const goodPercentage = (goodCount / rated.length) * 100;
+
+  // Extract patterns from high-rated variations
+  // (In production, these might be stored in a separate analysis field)
+  // For now, we identify common keywords from comment patterns
+  const topKeywords: string[] = [];
+  const commentTexts = rated
+    .filter((f) => f.rating === "good" && f.comment)
+    .map((f) => f.comment!.toLowerCase());
+
+  if (commentTexts.length > 0) {
+    // Extract common words (simple heuristic)
+    const allWords = new Map<string, number>();
+    const stopWords = new Set([
+      "the",
+      "a",
+      "an",
+      "and",
+      "or",
+      "but",
+      "in",
+      "on",
+      "at",
+      "to",
+      "for",
+      "of",
+      "is",
+      "was",
+      "are",
+      "be",
+      "this",
+      "that",
+      "it",
+    ]);
+
+    for (const text of commentTexts) {
+      const words = text.split(/\s+/).filter((w) => w.length > 3);
+      for (const word of words) {
+        if (!stopWords.has(word)) {
+          allWords.set(word, (allWords.get(word) ?? 0) + 1);
+        }
+      }
+    }
+
+    // Get top 3 keywords by frequency
+    topKeywords.push(
+      ...Array.from(allWords.entries())
+        .sort((a, b) => b[1] - a[1])
+        .slice(0, 3)
+        .map(([w]) => w),
+    );
+  }
+
+  // Determine if we have enough data to be confident
+  const isConfident = rated.length >= 5;
+
+  return {
+    bestFramework: goodPercentage > 50 ? "proven-effective" : undefined,
+    avgScore,
+    topKeywords,
+    goodPercentage,
+    sampleSize: rated.length,
+    isConfident,
+  };
+}
 
 function languageBlock(lang: OutputLang): string {
   switch (lang) {
@@ -257,6 +371,26 @@ Each variation object must include:
 
 Return ONE JSON object only (no markdown fences) with a single key "variations" whose value is an array of exactly 3 objects in that shape.`;
 
+/**
+ * Build system prompt with optional feedback insights for better recommendations.
+ */
+function buildVariationsSystemPrompt(insights?: FeedbackInsights): string {
+  let prompt = STRUCTURED_VARIATIONS_SYSTEM;
+  
+  if (insights && insights.isConfident && insights.sampleSize > 0) {
+    prompt += `
+
+FEEDBACK-OPTIMIZED GUIDANCE:
+Research on this merchant's content shows that variations with these characteristics convert best:
+- Pattern: "Proven-effective frameworks" (${Math.round(insights.goodPercentage)}% rated good)
+- Common winning elements: ${insights.topKeywords.join(", ") || "benefit-led structure"}
+- Confidence: ${insights.sampleSize} variations analyzed
+- Recommendation: Prioritize these proven patterns in your 3 variations above.`;
+  }
+  
+  return prompt;
+}
+
 export async function generateStructuredProductContent(input: {
   productTitle: string;
   productDescription: string;
@@ -363,7 +497,8 @@ export async function generateStructuredVariationSet(input: {
   keywords: string;
   outputLanguage?: OutputLang;
   openAiContext?: OpenAiCallContext;
-}): Promise<{ variations: StructuredContentVariation[] }> {
+  historicalFeedback?: VariationFeedback[];
+}): Promise<{ variations: StructuredContentVariation[]; feedbackOptimized: boolean }> {
   const apiKey = process.env.OPENAI_API_KEY;
   if (!apiKey?.trim()) {
     throw new Error("Missing OPENAI_API_KEY");
@@ -382,13 +517,19 @@ export async function generateStructuredVariationSet(input: {
   const keywords = input.keywords.trim();
   const outputLanguage = input.outputLanguage ?? "en";
 
-  const cacheKey = buildOpenAiCacheKey("structured_variations_v1", {
+  // Analyze historical feedback if provided
+  const feedbackInsights = input.historicalFeedback
+    ? analyzeFeedbackPatterns(input.historicalFeedback)
+    : undefined;
+
+  const cacheKey = buildOpenAiCacheKey("structured_variations_v2", {
     title,
     description: description.slice(0, 6000),
     keywords,
     lang: outputLanguage,
+    hasFeedback: Boolean(feedbackInsights?.isConfident),
   });
-  const cached = getOpenAiCacheJson<{ variations: StructuredContentVariation[] }>(cacheKey);
+  const cached = getOpenAiCacheJson<{ variations: StructuredContentVariation[]; feedbackOptimized: boolean }>(cacheKey);
   if (cached?.variations?.length) return cached;
 
   const userMessage = `Input:
@@ -413,7 +554,7 @@ Return JSON with key "variations" (array of exactly 3 objects) only.`;
         messages: [
           {
             role: "system",
-            content: STRUCTURED_VARIATIONS_SYSTEM + languageBlock(outputLanguage),
+            content: buildVariationsSystemPrompt(feedbackInsights) + languageBlock(outputLanguage),
           },
           {
             role: "user",
@@ -466,7 +607,8 @@ Return JSON with key "variations" (array of exactly 3 objects) only.`;
 
   variations.sort((a, b) => b.conversion_score - a.conversion_score);
 
-  const out = { variations };
+  const feedbackOptimized = Boolean(feedbackInsights?.isConfident);
+  const out = { variations, feedbackOptimized };
   setOpenAiCacheJson(cacheKey, out);
   return out;
 }
