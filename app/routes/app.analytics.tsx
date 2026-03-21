@@ -15,8 +15,18 @@ import {
 } from "@shopify/polaris";
 import { TitleBar } from "@shopify/app-bridge-react";
 import { AnalyticsActivityByDayChart, AnalyticsFunnelChart } from "../components/AnalyticsCharts";
-import { getAnalyticsForShop } from "../lib/app-analytics.server";
+import {
+  getAnalyticsForShop,
+  getTopPerformingProducts,
+} from "../lib/app-analytics.server";
+import {
+  getFeedbackStatsForShop,
+  getFeedbackTrendForShop,
+} from "../lib/variation-feedback.server";
 import { authenticate } from "../shopify.server";
+import { ConversionComparisonChart } from "../components/ConversionComparisonChart";
+import { VariationRankingCard } from "../components/VariationRankingCard";
+import { FeedbackTrendChart } from "../components/FeedbackTrendChart";
 
 function parseDays(raw: string | null): number {
   const n = raw ? Number.parseInt(raw, 10) : NaN;
@@ -29,11 +39,24 @@ export const loader = async ({ request }: LoaderFunctionArgs) => {
   const url = new URL(request.url);
   const days = parseDays(url.searchParams.get("days"));
   const { summary, byProduct, recent, byDay } = await getAnalyticsForShop(session.shop, days);
-  return json({ days, summary, byProduct, recent, byDay });
+  const feedbackStats = await getFeedbackStatsForShop(session.shop, days);
+  const feedbackTrend = await getFeedbackTrendForShop(session.shop, days);
+  const topProducts = getTopPerformingProducts(byProduct, 1, 5);
+  return json({
+    days,
+    summary,
+    byProduct,
+    recent,
+    byDay,
+    feedbackStats,
+    feedbackTrend,
+    topProducts,
+  });
 };
 
 export default function AnalyticsPage() {
-  const { days, summary, byProduct, recent, byDay } = useLoaderData<typeof loader>();
+  const { days, summary, byProduct, recent, byDay, feedbackStats, feedbackTrend, topProducts } =
+    useLoaderData<typeof loader>();
 
   const periodLinks = (
     <InlineStack gap="200" wrap>
@@ -66,12 +89,13 @@ export default function AnalyticsPage() {
       p.productGid
     ),
     p.structuredGenerations,
-    p.structuredGenerationErrors,
     p.structuredSaves,
+    p.structuredConversionRate !== null ? `${p.structuredConversionRate}%` : "—",
+    p.structuredGenerationErrors,
     p.structuredSaveErrors,
     p.seoGenerations,
-    p.seoGenerationErrors,
     p.seoSaves,
+    p.seoGenerationErrors,
     p.seoSaveErrors,
     p.bulkAiSuccess,
     p.bulkAiErrors,
@@ -148,28 +172,133 @@ export default function AnalyticsPage() {
 
             <Divider />
 
+            <ConversionComparisonChart summary={summary} />
+
+            <Divider />
+
+            <FeedbackTrendChart stats={feedbackStats} trend={feedbackTrend} />
+
+            <Divider />
+
+            {topProducts.length > 0 && (
+              <>
+                <VariationRankingCard topProducts={topProducts} days={days} />
+
+                <Divider />
+              </>
+            )}
+
             <Text as="h3" variant="headingSm">
-              AI &amp; saves
+              AI & saves (detailed breakdown)
             </Text>
-            <BlockStack gap="200">
-              <Text as="p" variant="bodySm">
-                Structured: {summary.structuredGenerateOk} generations ok,{" "}
-                {summary.structuredGenerateErr} errors · {summary.structuredSaveOk} saves ok,{" "}
-                {summary.structuredSaveErr} errors
-              </Text>
-              <Text as="p" variant="bodySm">
-                SEO / GEO: {summary.seoGenerateOk} generations ok, {summary.seoGenerateErr} errors ·{" "}
-                {summary.seoSaveOk} saves ok, {summary.seoSaveErr} errors
-              </Text>
-              <Text as="p" variant="bodySm">
-                Bulk AI: {summary.bulkAiOk} ok, {summary.bulkAiErr} errors
-              </Text>
-              <Text as="p" variant="bodyMd">
-                Save after generate (structured):{" "}
-                {summary.saveAfterGenerateRatePercent != null
-                  ? `${summary.saveAfterGenerateRatePercent}%`
-                  : "— (no generations in period)"}
-              </Text>
+            <BlockStack gap="300">
+              {/* Structured flow */}
+              <Box paddingBlock="200">
+                <BlockStack gap="100">
+                  <InlineStack align="space-between" blockAlign="baseline">
+                    <Text as="p" variant="bodySm" fontWeight="semibold">
+                      Structured descriptions
+                    </Text>
+                    <Text as="p" variant="bodySm" tone="subdued">
+                      {summary.structuredGenerateErr > 0 &&
+                        `⚠️ ${Math.round((summary.structuredGenerateErr / (summary.structuredGenerateOk + summary.structuredGenerateErr)) * 100)}% error rate`}
+                    </Text>
+                  </InlineStack>
+                  <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 16 }}>
+                    <Box>
+                      <Text as="p" variant="bodySm" tone="subdued">
+                        Generated
+                      </Text>
+                      <Text as="p" variant="headingMd">
+                        {summary.structuredGenerateOk}
+                      </Text>
+                      <Text as="p" variant="bodySm" tone="subdued">
+                        {summary.structuredGenerateErr > 0 && `+ ${summary.structuredGenerateErr} errors`}
+                      </Text>
+                    </Box>
+                    <Box>
+                      <Text as="p" variant="bodySm" tone="subdued">
+                        Saved
+                      </Text>
+                      <Text as="p" variant="headingMd">
+                        {summary.structuredSaveOk}
+                      </Text>
+                      <Text as="p" variant="bodySm" tone="subdued">
+                        {summary.structuredSaveErr > 0 && `+ ${summary.structuredSaveErr} errors`}
+                      </Text>
+                    </Box>
+                  </div>
+                </BlockStack>
+              </Box>
+
+              <Divider />
+
+              {/* SEO / GEO flow */}
+              <Box paddingBlock="200">
+                <BlockStack gap="100">
+                  <InlineStack align="space-between" blockAlign="baseline">
+                    <Text as="p" variant="bodySm" fontWeight="semibold">
+                      SEO / GEO optimizations
+                    </Text>
+                    <Text as="p" variant="bodySm" tone="subdued">
+                      {summary.seoGenerateErr > 0 &&
+                        `⚠️ ${Math.round((summary.seoGenerateErr / (summary.seoGenerateOk + summary.seoGenerateErr)) * 100)}% error rate`}
+                    </Text>
+                  </InlineStack>
+                  <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 16 }}>
+                    <Box>
+                      <Text as="p" variant="bodySm" tone="subdued">
+                        Generated
+                      </Text>
+                      <Text as="p" variant="headingMd">
+                        {summary.seoGenerateOk}
+                      </Text>
+                      <Text as="p" variant="bodySm" tone="subdued">
+                        {summary.seoGenerateErr > 0 && `+ ${summary.seoGenerateErr} errors`}
+                      </Text>
+                    </Box>
+                    <Box>
+                      <Text as="p" variant="bodySm" tone="subdued">
+                        Saved
+                      </Text>
+                      <Text as="p" variant="headingMd">
+                        {summary.seoSaveOk}
+                      </Text>
+                      <Text as="p" variant="bodySm" tone="subdued">
+                        {summary.seoSaveErr > 0 && `+ ${summary.seoSaveErr} errors`}
+                      </Text>
+                    </Box>
+                  </div>
+                </BlockStack>
+              </Box>
+
+              <Divider />
+
+              {/* Bulk AI */}
+              <Box paddingBlock="200">
+                <BlockStack gap="100">
+                  <InlineStack align="space-between" blockAlign="baseline">
+                    <Text as="p" variant="bodySm" fontWeight="semibold">
+                      Bulk AI optimization
+                    </Text>
+                    <Text as="p" variant="bodySm" tone="subdued">
+                      {summary.bulkAiErr > 0 &&
+                        `⚠️ ${Math.round((summary.bulkAiErr / (summary.bulkAiOk + summary.bulkAiErr)) * 100)}% error rate`}
+                    </Text>
+                  </InlineStack>
+                  <Box>
+                    <Text as="p" variant="bodySm" tone="subdued">
+                      Success
+                    </Text>
+                    <Text as="p" variant="headingMd">
+                      {summary.bulkAiOk}
+                    </Text>
+                    <Text as="p" variant="bodySm" tone="subdued">
+                      {summary.bulkAiErr > 0 && `+ ${summary.bulkAiErr} errors`}
+                    </Text>
+                  </Box>
+                </BlockStack>
+              </Box>
             </BlockStack>
           </BlockStack>
         </Card>
@@ -185,8 +314,8 @@ export default function AnalyticsPage() {
                 tied to that product.
               </Text>
             ) : (
-              <Box overflowX="auto" maxWidth="100%">
-                <div style={{ minWidth: 720 }}>
+              <Box overflowX="hidden" maxWidth="100%">
+                <div style={{ minWidth: 720, overflowX: "auto" }}>
                   <DataTable
                     columnContentTypes={[
                       "text",
@@ -200,17 +329,19 @@ export default function AnalyticsPage() {
                       "numeric",
                       "numeric",
                       "numeric",
+                      "numeric",
                     ]}
                     headings={[
                       "Product",
-                      "Gen OK",
+                      "Struct Gen",
+                      "Struct Save",
+                      "Conversion %",
                       "Gen err",
-                      "Save OK",
                       "Save err",
-                      "SEO gen",
-                      "SEO gen err",
-                      "SEO save",
-                      "SEO save err",
+                      "SEO Gen",
+                      "SEO Save",
+                      "SEO Gen err",
+                      "SEO Save err",
                       "Bulk OK",
                       "Bulk err",
                     ]}
@@ -234,8 +365,8 @@ export default function AnalyticsPage() {
                 No events in this period.
               </Text>
             ) : (
-              <Box overflowX="auto" maxWidth="100%">
-                <div style={{ minWidth: 560 }}>
+              <Box overflowX="hidden" maxWidth="100%">
+                <div style={{ minWidth: 560, overflowX: "auto" }}>
                   <DataTable
                     columnContentTypes={["text", "text", "text", "text", "text"]}
                     headings={["Time (UTC)", "Kind", "Product", "Language", "Detail"]}

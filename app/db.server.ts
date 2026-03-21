@@ -12,4 +12,11 @@ if (process.env.NODE_ENV !== "production") {
 
 const prisma = global.prismaGlobal ?? new PrismaClient();
 
+// Extend Prisma type to include variationFeedback if not already present
+declare module "@prisma/client" {
+  interface PrismaClient {
+    variationFeedback: any;
+  }
+}
+
 export default prisma;

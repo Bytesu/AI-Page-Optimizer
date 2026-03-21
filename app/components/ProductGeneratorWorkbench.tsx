@@ -390,6 +390,11 @@ export function ProductGeneratorWorkbench({
     fd.set("structuredFeaturesText", draft.featuresText);
     fd.set("structuredUseCasesText", draft.useCasesText);
     fd.set("structuredCta", draft.cta);
+    // Track which variation (0, 1, 2) the user selected for feedback
+    const appliedIdx = appliedVariationByLang[activeLang];
+    if (appliedIdx !== null && appliedIdx !== undefined) {
+      fd.set("appliedVariationIndex", String(appliedIdx));
+    }
     saveFetcher.submit(fd, { method: "post" });
   };
 

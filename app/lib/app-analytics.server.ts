@@ -29,6 +29,12 @@ export type AnalyticsProductRow = {
   seoSaves: number;
   seoSaveErrors: number;
   lastActivityIso: string;
+  /** Conversion rate (saves/generations) for structured flow in % */
+  structuredConversionRate: number | null;
+};
+
+export type ProductPerformanceRank = AnalyticsProductRow & {
+  rank: number;
 };
 
 export type AnalyticsSummary = {
@@ -326,21 +332,28 @@ export async function getAnalyticsForShop(
   }
 
   const byProduct: AnalyticsProductRow[] = [...productMap.values()]
-    .map((r) => ({
-      productGid: r.productGid,
-      numericId: numericIdFromProductGid(r.productGid),
-      structuredGenerations: r.structuredGenerations,
-      structuredGenerationErrors: r.structuredGenerationErrors,
-      structuredSaves: r.structuredSaves,
-      structuredSaveErrors: r.structuredSaveErrors,
-      bulkAiSuccess: r.bulkAiSuccess,
-      bulkAiErrors: r.bulkAiErrors,
-      seoGenerations: r.seoGenerations,
-      seoGenerationErrors: r.seoGenerationErrors,
-      seoSaves: r.seoSaves,
-      seoSaveErrors: r.seoSaveErrors,
-      lastActivityIso: r.lastActivityIso,
-    }))
+    .map((r) => {
+      const conversionRate =
+        r.structuredGenerations > 0
+          ? Math.round((r.structuredSaves / r.structuredGenerations) * 1000) / 10
+          : null;
+      return {
+        productGid: r.productGid,
+        numericId: numericIdFromProductGid(r.productGid),
+        structuredGenerations: r.structuredGenerations,
+        structuredGenerationErrors: r.structuredGenerationErrors,
+        structuredSaves: r.structuredSaves,
+        structuredSaveErrors: r.structuredSaveErrors,
+        bulkAiSuccess: r.bulkAiSuccess,
+        bulkAiErrors: r.bulkAiErrors,
+        seoGenerations: r.seoGenerations,
+        seoGenerationErrors: r.seoGenerationErrors,
+        seoSaves: r.seoSaves,
+        seoSaveErrors: r.seoSaveErrors,
+        lastActivityIso: r.lastActivityIso,
+        structuredConversionRate: conversionRate,
+      };
+    })
     .sort((a, b) => b.lastActivityIso.localeCompare(a.lastActivityIso));
 
   const recent: AnalyticsRecentRow[] = events.slice(0, 80).map((e) => ({
@@ -386,4 +399,27 @@ function csvEscapeCell(value: string): string {
     return `"${value.replace(/"/g, '""')}"`;
   }
   return value;
+}
+
+/**
+ * Get top performing products by conversion rate and activity
+ * Returns products with at least minGenerations completions, ranked by conversion rate
+ */
+export function getTopPerformingProducts(
+  products: AnalyticsProductRow[],
+  minGenerations: number = 1,
+  limit: number = 5,
+): ProductPerformanceRank[] {
+  return products
+    .filter((p) => p.structuredGenerations >= minGenerations && p.structuredConversionRate !== null)
+    .sort(
+      (a, b) =>
+        (b.structuredConversionRate ?? 0) - (a.structuredConversionRate ?? 0) ||
+        b.structuredGenerations - a.structuredGenerations,
+    )
+    .slice(0, limit)
+    .map((p, idx) => ({
+      ...p,
+      rank: idx + 1,
+    }));
 }

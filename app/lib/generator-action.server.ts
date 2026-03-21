@@ -346,6 +346,27 @@ export async function handleGeneratorAction(
       outputLanguage: saveOutputLang,
       touch: "structured_saved",
     });
+
+    // Record variation feedback entry (for later collection via email/UI)
+    const appliedVariationIndex = String(form.get("appliedVariationIndex") || "").trim();
+    if (appliedVariationIndex && /^\d+$/.test(appliedVariationIndex)) {
+      void prisma.variationFeedback.create({
+        data: {
+          shop,
+          productGid: analyzed.productId,
+          outputLanguage: saveOutputLang,
+          variationIndex: parseInt(appliedVariationIndex, 10),
+          rating: undefined, // Will be collected later via feedback mechanism
+          savedAt: new Date(),
+        },
+      }).catch((err) => {
+        console.error(
+          `Failed to record VariationFeedback for ${shop}/${analyzed.productId}:`,
+          err,
+        );
+      });
+    }
+
     return json<GeneratorActionData>({
       ok: true,
       intent: "applyStructured",

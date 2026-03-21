@@ -125,3 +125,27 @@ model MerchantFeedback {
 
   @@index([shop, createdAt])
 }
+
+/// User feedback on generated content variations (Phase 12 - Competitive differentiation).
+/// Merchants rate whether structured product descriptions they saved actually worked for them.
+model VariationFeedback {
+  id              String   @id @default(cuid())
+  shop            String
+  productGid      String
+  outputLanguage  String   @default("en")
+  /// 0, 1, or 2 (representing the 3 variations from generateStructuredVariationSet)
+  variationIndex  Int?
+  /// bad | ok | good (user's assessment: did this content perform?)
+  rating          String
+  comment         String?  @db.Text
+  /// When the variation was saved to Shopify (captured from ProductContentLocaleState.structuredSavedAt)
+  savedAt         DateTime?
+  /// When the user responded with feedback (for analytics: 3-day window calculation)
+  respondedAt     DateTime @default(now())
+  createdAt       DateTime @default(now())
+
+  @@index([shop, createdAt])
+  @@index([shop, respondedAt])
+  @@index([shop, rating])
+  @@index([shop, productGid, createdAt])
+}
