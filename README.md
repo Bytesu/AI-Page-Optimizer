@@ -1,5 +1,29 @@
 # AI Page Optimizer (Shopify embedded app)
 
+## 系统简介 / System Overview
+
+**AI Page Optimizer** 是一个嵌入式 Shopify 应用，主要用于帮助电商商家利用 AI（OpenAI）自动生成、优化和分析商品页面内容，提升转化率和搜索排名。
+
+**核心功能一览：**
+
+| 功能模块 | 说明 |
+|----------|------|
+| **AI 商品描述生成** | 一键生成 3 个带转化评分的商品标题/描述变体，可编辑后直接保存至 Shopify |
+| **批量优化** | 扫描最多 300 个商品，为页面健康度评分，批量用 AI 重写低分商品描述 |
+| **竞品分析** | 抓取竞品 PDP 页面（Shopify / Amazon / AliExpress），AI 提取卖点并与自有商品对比 |
+| **SEO / GEO 套件** | 生成 meta 标题、描述、多地区关键词、JSON-LD 结构化数据，并写入 Shopify 搜索列表字段 |
+| **多语言输出** | 支持英语、简体中文、西班牙语、德语，各语言维护独立草稿和预览 |
+| **数据分析** | 记录每次 AI 生成/保存事件，展示生成→保存转化漏斗及每日活动趋势，支持 CSV 导出 |
+| **订阅与计费** | 三档订阅（Free / Pro / Advanced），通过 Stripe 计费，服务端功能门控 |
+| **自动化集成** | 内容生成/更新后向 Zapier / Make 推送 Webhook，可对接邮件、Slack、社交媒体等 |
+| **商家反馈** | 内置反馈表单，收集 Bug 报告、功能请求、AI 质量评价 |
+
+**目标用户：** 在 Shopify 上运营的电商商家和代理机构，希望通过 AI 自动化提升商品页面质量，无需雇佣专业文案人员。
+
+**技术架构：** React + Shopify Polaris（前端）、Remix + Node.js/Express（后端）、Prisma + SQLite（数据库）、OpenAI API（AI 生成）、Shopify Admin GraphQL API（商品数据读写）。
+
+---
+
 **Flow:** Dashboard → **Load Products** → product list → **Generate Content** → generator (AI input, **Generate 3 variations** with conversion scores and improvement tips, pick a version, edit, **Save to Shopify**). Admin GraphQL `productUpdate` updates the product description HTML built from structured fields.
 
 **Competitors (phase 2):** Dashboard and **`/app/competitors`** — paste 1–3 public PDP URLs (Shopify storefronts, Amazon, AliExpress). The app fetches HTML with SSRF-safe rules, extracts text / JSON-LD / marketplace hints, then OpenAI returns selling points, a comparison vs your product, gaps, and actionable recommendations. Amazon and AliExpress often return thin HTML to servers; Shopify storefront URLs usually work best.
