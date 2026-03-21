@@ -75,6 +75,7 @@ export default function FeedbackPage() {
   const actionData = useActionData<typeof action>();
   const navigation = useNavigation();
   const busy = navigation.state === "submitting";
+  const exportDays = 90;
 
   return (
     <Page backAction={{ content: "Dashboard", url: "/app" }}>
@@ -184,10 +185,10 @@ export default function FeedbackPage() {
               Export feedback
             </Text>
             <Text as="p" variant="bodySm" tone="subdued">
-              Download a CSV of all feedback submitted by <strong>{shop}</strong> in the last 90
-              days.
+              Download a CSV of all feedback submitted by <strong>{shop}</strong> in the last{" "}
+              {exportDays} days.
             </Text>
-            <Button url="/app/feedback/export?days=90">Download CSV</Button>
+            <Button url={`/app/feedback/export?days=${exportDays}`}>Download CSV</Button>
           </BlockStack>
         </Card>
       </BlockStack>
