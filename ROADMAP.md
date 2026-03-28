@@ -4,7 +4,8 @@ Edit this file to reflect what you’ll build next. **Phase 11** feedback and an
 
 ## Now (this sprint)
 
-- [ ] …
+- [x] Admin export for `MerchantFeedback` CSV in-app
+- [x] Unit tests for core pure-function modules (parse-ai-json, structured-to-html, product-page-health, competitor-url, structured-draft)
 
 ## Next
 
@@ -14,7 +15,6 @@ Edit this file to reflect what you’ll build next. **Phase 11** feedback and an
 
 - [ ] Storefront CTR / conversion instrumentation (theme extension or web pixel)
 - [ ] Redis-backed OpenAI cache for multi-instance hosting
-- [ ] Admin export for `MerchantFeedback` CSV in-app
 - [ ] A/B or variant publish workflow for structured copy
 
 ## Done (archive highlights)

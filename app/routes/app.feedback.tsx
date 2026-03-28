@@ -75,6 +75,7 @@ export default function FeedbackPage() {
   const actionData = useActionData<typeof action>();
   const navigation = useNavigation();
   const busy = navigation.state === "submitting";
+  const exportDays = 90;
 
   return (
     <Page backAction={{ content: "Dashboard", url: "/app" }}>
@@ -178,12 +179,18 @@ export default function FeedbackPage() {
           </BlockStack>
         </Card>
 
-        <Box paddingBlockEnd="400">
-          <Text as="p" variant="bodySm" tone="subdued">
-            Merchants: use this page any time. App builders: export rows with{" "}
-            <code>npx prisma studio</code> → MerchantFeedback, or query the database directly.
-          </Text>
-        </Box>
+        <Card padding="500">
+          <BlockStack gap="300">
+            <Text as="h2" variant="headingMd">
+              Export feedback
+            </Text>
+            <Text as="p" variant="bodySm" tone="subdued">
+              Download a CSV of all feedback submitted by <strong>{shop}</strong> in the last{" "}
+              {exportDays} days.
+            </Text>
+            <Button url={`/app/feedback/export?days=${exportDays}`}>Download CSV</Button>
+          </BlockStack>
+        </Card>
       </BlockStack>
     </Page>
   );

@@ -34,3 +34,41 @@ export async function saveMerchantFeedback(input: {
     },
   });
 }
+
+function csvEscapeCell(value: string): string {
+  if (/[",\n\r]/.test(value)) {
+    return `"${value.replace(/"/g, '""')}"`;
+  }
+  return value;
+}
+
+/**
+ * Export MerchantFeedback rows as CSV for a given shop.
+ * Returns UTF-8 text (caller should prepend BOM if needed).
+ */
+export async function exportMerchantFeedbackCsv(
+  shop: string,
+  days: number,
+): Promise<string> {
+  const sinceDays = Math.min(366, Math.max(1, Math.floor(days)));
+  const since = new Date(Date.now() - sinceDays * 86400000);
+
+  const rows = await prisma.merchantFeedback.findMany({
+    where: { shop, createdAt: { gte: since } },
+    orderBy: { createdAt: "desc" },
+    take: 10000,
+  });
+
+  const header = ["createdAt", "category", "message", "contactEmail"];
+  const lines = [header.join(",")];
+  for (const r of rows) {
+    const cells = [
+      r.createdAt.toISOString(),
+      r.category,
+      r.message,
+      r.contactEmail ?? "",
+    ].map(csvEscapeCell);
+    lines.push(cells.join(","));
+  }
+  return lines.join("\n");
+}
